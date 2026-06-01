@@ -1,0 +1,54 @@
+name: Build, Test & Deploy
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'yarn'
+    
+    - name: Install dependencies
+      run: yarn install --frozen-lockfile
+    
+    - name: Lint code
+      run: yarn lint
+    
+    - name: Build TypeScript
+      run: yarn build
+    
+    - name: Run unit tests with coverage
+      run: yarn test --coverage
+    
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        files: ./coverage/lcov.info
+        flags: unittests
+        name: codecov-umbrella
+    
+    - name: Build Docker image
+      if: github.ref == 'refs/heads/main'
+      run: |
+        docker build -t kausersyed/backstage-plugin-shared-components:${{ github.sha }} .
+        docker tag kausersyed/backstage-plugin-shared-components:${{ github.sha }} \
+                   kausersyed/backstage-plugin-shared-components:latest
+    
+    - name: Push Docker image
+      if: github.ref == 'refs/heads/main'
+      run: |
+        echo ${{ secrets.DOCKER_PASSWORD }} | docker login -u ${{ secrets.DOCKER_USERNAME }} --password-stdin
+        docker push kausersyed/backstage-plugin-shared-components:${{ github.sha }}
+        docker push kausersyed/backstage-plugin-shared-components:latest
